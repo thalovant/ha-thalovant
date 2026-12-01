@@ -11,7 +11,8 @@ that lists no members, and a custom service that opens something on its own.
 from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
-from homeassistant.components import automation, script
+from homeassistant.components import automation
+from homeassistant.components.script.const import DOMAIN as SCRIPT_DOMAIN
 from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er, target as target_helpers
 
@@ -126,7 +127,7 @@ def _called(hass: HomeAssistant, step: Mapping[str, Any]) -> set[str]:
 def _actions(hass: HomeAssistant, state: State) -> set[str]:
     """What a script's or an automation's steps act on."""
     component = hass.data.get(
-        script.DOMAIN if state.domain == "script" else automation.DATA_COMPONENT
+        SCRIPT_DOMAIN if state.domain == "script" else automation.DATA_COMPONENT
     )
     entity = component.get_entity(state.entity_id) if component else None
     config = getattr(entity, "raw_config", None) or {}
