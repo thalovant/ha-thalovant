@@ -9,15 +9,16 @@ and of the git history; details and verification are there.
 
 ## 0.5.1
 
-Everything under 0.5.0 below, which was tagged but never published as a release, plus:
+Everything under 0.5.0 below, which was tagged but never published as a release, plus what was merged after that tag:
 
 ### Changed
 
-- A scene, script, automation or group that reaches a lock, alarm, siren, valve, non-window cover or sensitive switch, directly or through a device, area, floor or label, is refused with `structured_sensitive` off, as a plain sentence naming it and as a structured action. It counts whether or not the lock itself is exposed.
+- Plain words that name an exposed lock, alarm, siren, valve, non-window cover or sensitive-named switch (by name or alias, any language), or hold the noun of an exposed kind (en, fr, de, es, it, pt, nl), or ask to be let in, are refused before Assist is asked, unless the `structured_sensitive` option is on. See [AUDIT.md](AUDIT.md).
+- A scene, script, automation or group that acts on a lock, alarm, siren, valve, non-window cover, opener relay or valve or siren switch is refused with `structured_sensitive` off, when a plain sentence says its name or a structured action names it. Only what it does counts: a script's action steps and a scene's or group's members, never a trigger or a condition, and a step reaches only its service's domain. The lock need not be exposed.
 - A switch, input boolean or button whose whole name says it is an opener ("Garage door", "Gate opener", "Porte de garage") counts as the door. "Garage light" does not.
 - The option's help text says it covers plain sentences too.
 
-Not recognised: a relay with a name of its own, and a script that reaches its target through a template or by calling another script as an action.
+Not recognised: a relay with a name of its own, a script that reaches a door through a template, a variable or a custom service, a scene that lists no members, and an automation started by a sentence trigger, which Assist runs whether or not it is exposed.
 
 ## 0.5.0 (tag `v0.5.0`, 2026-11-15)
 
@@ -27,7 +28,6 @@ Structured actions and music through the Home Assistant link, and the fixes of t
 
 ### Changed
 
-- Plain words that name an exposed lock, alarm, siren, valve, non-window cover or sensitive-named switch (by name or alias, any language), or hold the noun of an exposed kind (en, fr, de, es, it, pt, nl), or ask to be let in, are refused before Assist is asked, unless the `structured_sensitive` option is on. See [AUDIT.md](AUDIT.md).
 - The manifest requires `thalovant>=0.13.0` (was `==0.12.0`).
 
 ### Added

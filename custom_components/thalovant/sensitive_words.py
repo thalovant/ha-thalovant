@@ -12,27 +12,28 @@ side, where the entities are known, with a deny-by-default rule that needs no ve
    English, French, German, Spanish, Italian, Portuguese and Dutch only; in any other language rule 1 is the cover.
 3. **Phrases.** "Let me in" and its translations (same seven languages), when a lock is exposed.
 
-Two things act on a sensitive entity without being one, and are refused by the first rule:
+Two things act on a sensitive entity without being one:
 
-- A scene, script, automation or group that references one, directly or through a device, area, floor or label.
+- A scene, script, automation or group that acts on one (``reach.py``). It is refused by its name said as
+  written, and the entity need not be exposed.
 - A switch or button whose whole name says it is an opener ("Garage door", "Gate opener"): a relay on a door.
-  These also count for rules 2 and 3, as the door they are wired to would.
+  It counts for rules 1 to 3, as the door it is wired to would.
 
-What is not seen: a relay with a name of its own ("Big One"), and a scene or script that reaches its target
-through a template or by calling another script as an action.
+What is not seen: a relay with a name of its own ("Big One"), what ``reach.py`` lists, and an automation started
+by a sentence trigger, which Assist answers whether or not the automation is exposed.
 
-A household that exposes nothing sensitive is never refused anything. A false refusal costs a repeat; a false pass
-opens a door.
+A household with none of these is never refused anything. A false refusal costs a repeat; a false pass opens a
+door.
 """
 
 from collections.abc import Iterable
 
-from homeassistant.components import automation, script
 from homeassistant.components.homeassistant.exposed_entities import async_should_expose
 from homeassistant.core import HomeAssistant, State
-from homeassistant.helpers import entity_registry as er, target as target_helpers
+from homeassistant.helpers import entity_registry as er
 
 from .actions import SAFE_COVER_CLASSES, fold
+from .reach import members, reaches
 
 #: Domains whose every entity is sensitive when exposed.
 SENSITIVE_DOMAINS = frozenset({"lock", "alarm_control_panel", "siren", "valve"})
@@ -84,8 +85,21 @@ NAME_WORDS = (
 #: Domains that can be a relay wired to a door.
 RELAY_DOMAINS = frozenset({"switch", "input_boolean", "button", "input_button"})
 #: Words that name an opener, and the words that may stand beside them in a relay's name. A name made of
-#: nothing else ("Porte de garage") is a door; one more word ("Garage light") and it is something else.
-OPENER_WORDS = NOUNS["lock"] | NOUNS["cover"]
+#: nothing else ("Porte de garage", "Left garage door 2") is a door; one more word ("Garage light") and it is
+#: something else.
+OPENER_WORDS = (
+    NOUNS["lock"]
+    | NOUNS["cover"]
+    | frozenset(
+        [
+            "deuropener",
+            "turoffner",
+            "garagentoroffner",
+            "apricancello",
+            "garagentorantrieb",
+        ]
+    )
+)
 OPENER_FILLERS = frozenset(
     [
         "opener",
@@ -100,27 +114,38 @@ OPENER_FILLERS = frozenset(
         "side",
         "main",
         "entry",
+        "left",
+        "right",
+        "open",
         "the",
         "relais",
         "moteur",
         "bouton",
+        "ouvrir",
         "ouvre",
+        "d",
         "de",
         "du",
+        "des",
+        "l",
         "la",
         "le",
+        "del",
+        "da",
+        "do",
+        "di",
         "avant",
         "arriere",
         "entree",
+        "gauche",
+        "droit",
         "offner",
         "taster",
         "haus",
         "puerta",
         "abridor",
         "rele",
-        "apricancello",
         "pulsante",
-        "deuropener",
     ]
 )
 #: Runs of words (folded) that ask to be let in; only asked when a lock is exposed.
@@ -182,72 +207,51 @@ def _is_sensitive(state: State) -> str | None:
                 & (NOUNS["valve"] | {"water", "eau", "wasser", "agua", "acqua"})
                 else "alarm_control_panel"
             )
-    if domain in RELAY_DOMAINS:
-        words = set(fold(state.name).split())
-        if words & OPENER_WORDS and words <= OPENER_WORDS | OPENER_FILLERS:
-            return "cover"
+    if _is_opener(state):
+        return "cover"
     return None
 
 
-def _referenced(hass: HomeAssistant, state: State) -> set[str]:
-    """The entities this one acts on: a scene or group's members, a script's or automation's targets."""
-    entity_id = state.entity_id
-    members = state.attributes.get("entity_id")
-    found = set(members) if isinstance(members, (list, tuple)) else set()
-    domain = entity_id.split(".", 1)[0]
-    if domain == "script":
-        found.update(script.entities_in_script(hass, entity_id))
-        targets = {
-            "device_id": script.devices_in_script(hass, entity_id),
-            "area_id": script.areas_in_script(hass, entity_id),
-            "floor_id": script.floors_in_script(hass, entity_id),
-            "label_id": script.labels_in_script(hass, entity_id),
-        }
-    elif domain == "automation":
-        found.update(automation.entities_in_automation(hass, entity_id))
-        targets = {
-            "device_id": automation.devices_in_automation(hass, entity_id),
-            "area_id": automation.areas_in_automation(hass, entity_id),
-            "floor_id": automation.floors_in_automation(hass, entity_id),
-            "label_id": automation.labels_in_automation(hass, entity_id),
-        }
-    else:
-        return found
-    if any(targets.values()):
-        selected = target_helpers.async_extract_referenced_entity_ids(
-            hass, target_helpers.TargetSelection(targets), expand_group=False
-        )
-        found |= selected.referenced | selected.indirectly_referenced
-    return found
+def _is_opener(state: State) -> bool:
+    """Whether this is a relay or button named as an opener, and nothing else."""
+    if state.domain not in RELAY_DOMAINS:
+        return False
+    words = {word for word in fold(state.name).split() if not word.isdigit()}
+    return bool(words & OPENER_WORDS) and words <= OPENER_WORDS | OPENER_FILLERS
 
 
-def _acts_on_sensitive(hass: HomeAssistant, state: State) -> bool:
-    """Whether anything this entity reaches is sensitive, exposed or not.
+def _is_door(state: State) -> bool:
+    """What a scene or script may not act on.
 
-    A scene that unlocks a door unlocks it whether or not the lock itself is exposed.
+    Narrower than `_is_sensitive`: a "Security light" or a "Hot water" switch in an evening scene is not a door.
     """
-    seen = {state.entity_id}
-    pending = [state]
-    while pending:
-        for entity_id in _referenced(hass, pending.pop()) - seen:
-            seen.add(entity_id)
-            if (member := hass.states.get(entity_id)) is None:
-                continue
-            if _is_sensitive(member) is not None:
-                return True
-            pending.append(member)
+    if state.domain in SENSITIVE_DOMAINS:
+        return True
+    if state.domain == "cover":
+        return state.attributes.get("device_class") not in SAFE_COVER_CLASSES
+    if state.domain in RELAY_DOMAINS:
+        words = set(fold(state.name).split())
+        return _is_opener(state) or bool(words & (NOUNS["valve"] | NOUNS["siren"]))
     return False
 
 
-def reaches_sensitive(hass: HomeAssistant, state: State) -> bool:
-    """Whether a switch, scene, script, automation or group stands for something sensitive.
+def _stands_for_others(state: State) -> bool:
+    """Whether this entity may act on others."""
+    return state.domain in ("script", "automation") or bool(members(state))
 
-    The structured path asks this beside its own rule, which looks at the target alone: an opener relay or a
-    script that unlocks a door must be refused however the request arrives.
+
+def reaches_sensitive(hass: HomeAssistant, state: State) -> bool:
+    """Whether a structured request for this entity would reach a door the target rule does not see.
+
+    A cover (a group of blinds included) is judged by that rule alone.
     """
-    if state.domain in NAME_DOMAINS and _is_sensitive(state) is not None:
+    if _is_opener(state):
         return True
-    return _acts_on_sensitive(hass, state)
+    return (
+        state.domain != "cover"
+        and _stands_for_others(state)
+        and reaches(hass, state, _is_door)
+    )
 
 
 def _names(hass: HomeAssistant, state: State) -> Iterable[str]:
@@ -286,18 +290,19 @@ def refused_words(hass: HomeAssistant, utterance: str) -> str | None:
     kinds: set[str] = set()
     for state in hass.states.async_all():
         kind = _is_sensitive(state)
-        if kind is None and not (
-            state.attributes.get("entity_id")
-            or state.domain in ("script", "automation")
-        ):
+        if kind is None and not _stands_for_others(state):
             continue
         if not async_should_expose(hass, "conversation", state.entity_id):
             continue
-        # A scene or script is refused by its name only: its door may not be exposed, so the nouns stay out.
-        if kind is not None:
-            kinds.add(kind)
-        elif not _acts_on_sensitive(hass, state):
+        if kind is None:
+            # A scene or script is refused by its name said as written, and the nouns stay out: its door
+            # may not be exposed, and "turn on the hall light" must not become a scene called "Light hall".
+            if reaches(hass, state, _is_door) and any(
+                _contains(words, name.split()) for name in _names(hass, state)
+            ):
+                return "name"
             continue
+        kinds.add(kind)
         for name in _names(hass, state):
             # in order ("front door"), or every word of the name somewhere ("the horn in the hall" for "Hall horn")
             if name and (
