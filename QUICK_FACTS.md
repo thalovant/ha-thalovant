@@ -3,7 +3,7 @@
 | Fact | Value |
 | --- | --- |
 | Project | `ha-thalovant` |
-| Home Assistant integration domain and version | `thalovant`, `0.5.0` (`custom_components/thalovant/manifest.json`; tag `v0.5.0`, 2026-11-15) |
+| Home Assistant integration domain and version | `thalovant`, `0.5.1` (`custom_components/thalovant/manifest.json`) |
 | SDK requirement | `thalovant>=0.13.0` (released on PyPI; Intercom arrived in 0.12.0; `manifest.json`, enforced by `tests/test_api_sdk.py::test_installed_sdk_is_the_manifest_pin`) |
 | Config entry points | `ThalovantConfigFlow.async_step_user()`, `async_step_self_hosted()`, `async_step_reauth()` |
 | Sign-in methods | Link account (default): `AbstractOAuth2FlowHandler` steps `auth` and `creation` with `ThalovantOAuth2Implementation`; Link with a code instead: `async_step_login()` (device login) |
@@ -60,8 +60,8 @@ Implementation links and tests are indexed in [documentation](docs/index.md) and
 | `all` | removed in 0.5.0: no skill sent it and it reached every entity of a domain. A target that carries it is not an action |
 | A room or floor named alone | its lights only (`DEFAULT_DOMAINS`) for `power_on`, `power_off`, `toggle` with no `domain`, whether it arrives as `area`, `floor`, `here` or as a `name` that is no entity's (`_room_default()`) |
 | Most entities one action changes | 50 (`MAX_TARGETS`) |
-| Sensitive (`_is_sensitive()`), off by default | the verbs `lock`, `unlock`, `arm`, `disarm` (`SENSITIVE_VERBS`); a siren on, off or toggled; a valve opened or positioned; a cover opened, toggled or positioned unless its `device_class` is `awning`, `blind`, `curtain`, `shade` or `shutter` (`SAFE_COVER_CLASSES`): no class, `garage`, `gate`, `door`, `window` and `damper` are sensitive. Closing is never sensitive |
-| Not classifiable | a `switch` (a relay that opens a door), a `script`, `scene`, `button` or `automation`: carried out when exposed to Assist and named exactly |
+| Sensitive (`_is_sensitive()`), off by default | the verbs `lock`, `unlock`, `arm`, `disarm` (`SENSITIVE_VERBS`); a siren on, off or toggled; a valve opened or positioned; a cover opened, toggled or positioned unless its `device_class` is `awning`, `blind`, `curtain`, `shade` or `shutter` (`SAFE_COVER_CLASSES`): no class, `garage`, `gate`, `door`, `window` and `damper` are sensitive. Closing a cover entity is not sensitive for a structured action. With the option off, also any request for an opener-named relay, or for a scene, script, automation or group that acts on a door (`reaches_sensitive()`, [`reach.py`](custom_components/thalovant/reach.py)) |
+| Not classifiable | a relay with a name of its own, a script that reaches a door through a template, a variable or a custom service, a scene that lists no members, and an automation started by a sentence trigger, which Assist runs whether or not it is exposed. |
 | A refusal | `response_type: error`, `error_code: failed_to_handle`, a spoken sentence, nothing changed, **never passed to Assist as words**: `common.action_sensitive_off` (sensitive actions off), `action_sensitive_one` (sensitive on, more than one entity), `action_alarm_code` (disarm without the stored code) |
 | Options | `structured_actions` (on; only `false` is stored), `structured_sensitive` (off), `alarm_code`, `max_volume` (1 to 100, default 100; stored only below 100) |
 | Volume cap (`max_volume`) | every structured `volume` action, on any media player, absolute or relative, is set at most at the cap; when the cap lowered it the answer is `common.action_volume_capped` with the level, and if that capped call fails before anything changed the answer is the error `common.action_failed` (never None: the words would reach Assist uncapped). A sentence Assist handles itself (no structured action, or one that could not be resolved) is not capped |

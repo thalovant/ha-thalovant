@@ -12,8 +12,18 @@ side, where the entities are known, with a deny-by-default rule that needs no ve
    English, French, German, Spanish, Italian, Portuguese and Dutch only; in any other language rule 1 is the cover.
 3. **Phrases.** "Let me in" and its translations (same seven languages), when a lock is exposed.
 
-A household that exposes nothing sensitive is never refused anything. A false refusal costs a repeat; a false pass
-opens a door.
+Two things act on a sensitive entity without being one:
+
+- A scene, script, automation or group that acts on one (``reach.py``). It is refused by its name said as
+  written, and the entity need not be exposed.
+- A switch or button whose whole name says it is an opener ("Garage door", "Gate opener"): a relay on a door.
+  It counts for rules 1 to 3, as the door it is wired to would.
+
+What is not seen: a relay with a name of its own ("Big One"), what ``reach.py`` lists, and an automation started
+by a sentence trigger, which Assist answers whether or not the automation is exposed.
+
+A household with none of these is never refused anything. A false refusal costs a repeat; a false pass opens a
+door.
 """
 
 from collections.abc import Iterable
@@ -23,6 +33,7 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import entity_registry as er
 
 from .actions import SAFE_COVER_CLASSES, fold
+from .reach import members, reaches
 
 #: Domains whose every entity is sensitive when exposed.
 SENSITIVE_DOMAINS = frozenset({"lock", "alarm_control_panel", "siren", "valve"})
@@ -70,6 +81,72 @@ NAME_WORDS = (
     | NOUNS["siren"]
     | NOUNS["alarm_control_panel"]
     | {"water", "eau", "wasser", "agua", "acqua"}
+)
+#: Domains that can be a relay wired to a door.
+RELAY_DOMAINS = frozenset({"switch", "input_boolean", "button", "input_button"})
+#: Words that name an opener, and the words that may stand beside them in a relay's name. A name made of
+#: nothing else ("Porte de garage", "Left garage door 2") is a door; one more word ("Garage light") and it is
+#: something else.
+OPENER_WORDS = (
+    NOUNS["lock"]
+    | NOUNS["cover"]
+    | frozenset(
+        [
+            "deuropener",
+            "turoffner",
+            "garagentoroffner",
+            "apricancello",
+            "garagentorantrieb",
+        ]
+    )
+)
+OPENER_FILLERS = frozenset(
+    [
+        "opener",
+        "relay",
+        "motor",
+        "button",
+        "switch",
+        "control",
+        "front",
+        "back",
+        "rear",
+        "side",
+        "main",
+        "entry",
+        "left",
+        "right",
+        "open",
+        "the",
+        "relais",
+        "moteur",
+        "bouton",
+        "ouvrir",
+        "ouvre",
+        "d",
+        "de",
+        "du",
+        "des",
+        "l",
+        "la",
+        "le",
+        "del",
+        "da",
+        "do",
+        "di",
+        "avant",
+        "arriere",
+        "entree",
+        "gauche",
+        "droit",
+        "offner",
+        "taster",
+        "haus",
+        "puerta",
+        "abridor",
+        "rele",
+        "pulsante",
+    ]
 )
 #: Runs of words (folded) that ask to be let in; only asked when a lock is exposed.
 LET_IN = (
@@ -130,7 +207,53 @@ def _is_sensitive(state: State) -> str | None:
                 & (NOUNS["valve"] | {"water", "eau", "wasser", "agua", "acqua"})
                 else "alarm_control_panel"
             )
+    if _is_opener(state):
+        return "cover"
     return None
+
+
+def _is_opener(state: State) -> bool:
+    """Whether this is a relay or button named as an opener, and nothing else."""
+    if state.domain not in RELAY_DOMAINS:
+        return False
+    words = {word for word in fold(state.name).split() if not word.isdigit()}
+    return bool(words & OPENER_WORDS) and words <= OPENER_WORDS | OPENER_FILLERS
+
+
+def _is_door(state: State) -> bool:
+    """What a scene or script may not act on.
+
+    Narrower than `_is_sensitive`: a "Security light" or a "Hot water" switch in an evening scene is not a door.
+    """
+    if state.domain in SENSITIVE_DOMAINS:
+        return True
+    if state.domain == "cover":
+        return state.attributes.get("device_class") not in SAFE_COVER_CLASSES
+    if state.domain in RELAY_DOMAINS:
+        words = set(fold(state.name).split())
+        return _is_opener(state) or bool(words & (NOUNS["valve"] | NOUNS["siren"]))
+    return False
+
+
+def _stands_for_others(state: State) -> bool:
+    """Whether this entity may act on others."""
+    return state.domain in ("script", "automation") or bool(members(state))
+
+
+def reaches_sensitive(
+    hass: HomeAssistant, state: State, *, closing: bool = False
+) -> bool:
+    """Whether a structured request for this entity would reach a door the target rule does not see.
+
+    Closing a cover is judged by that rule alone; opening a cover group also looks at its members.
+    """
+    if _is_opener(state):
+        return True
+    return (
+        not (closing and state.domain == "cover")
+        and _stands_for_others(state)
+        and reaches(hass, state, _is_door)
+    )
 
 
 def _names(hass: HomeAssistant, state: State) -> Iterable[str]:
@@ -168,9 +291,18 @@ def refused_words(hass: HomeAssistant, utterance: str) -> str | None:
         return None
     kinds: set[str] = set()
     for state in hass.states.async_all():
-        if (kind := _is_sensitive(state)) is None:
+        kind = _is_sensitive(state)
+        if kind is None and not _stands_for_others(state):
             continue
         if not async_should_expose(hass, "conversation", state.entity_id):
+            continue
+        if kind is None:
+            # A scene or script is refused by its name said as written, and the nouns stay out: its door
+            # may not be exposed, and "turn on the hall light" must not become a scene called "Light hall".
+            if reaches(hass, state, _is_door) and any(
+                _contains(words, name.split()) for name in _names(hass, state)
+            ):
+                return "name"
             continue
         kinds.add(kind)
         for name in _names(hass, state):

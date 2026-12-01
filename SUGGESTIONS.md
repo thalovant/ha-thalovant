@@ -103,13 +103,12 @@ link's session with a trace config that rejects redirects, as `self_hosted.async
 
 ## After the 2026-11-13 recheck (0.5.0)
 
-**Let the household mark entities as sensitive.** Problem: a relay that opens a garage door is a `switch`, and a
-script can do anything; `_is_sensitive()` in [`actions.py`](custom_components/thalovant/actions.py) cannot recognise
-either, so both are carried out with the sensitive option off when exposed to Assist and named exactly
-([`test_known_limit_a_relay_or_a_script_named_exactly_is_carried_out`](tests/test_action_bounds.py)). Proposed: an
+**Let the household mark entities as sensitive.** Problem: a relay with a name of its own is a `switch` like any
+other, so it is carried out with the sensitive option off when exposed to Assist and named exactly
+([`test_known_limit_a_relay_with_a_name_of_its_own_is_carried_out`](tests/test_action_bounds.py)). Proposed: an
 option holding a list of entities (an entity selector, several) that are treated as sensitive whatever their domain:
 refused with the option off, one at a time with it on. Impact: about 40 lines in `actions.py`, `config_flow.py` and the
-strings, five tests; closes the last two cases of the recheck's proof of concept. A product decision (one more option
+strings, five tests; closes the last case of the recheck's proof of concept. A product decision (one more option
 on a public integration), so it was not taken here.
 
 **Take `all` out of the connector spec's `home_assistant` target.** Problem: the spec (0.4.0) still lists `all` among
