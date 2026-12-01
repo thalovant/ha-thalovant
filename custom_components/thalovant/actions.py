@@ -799,7 +799,12 @@ async def async_execute(
     if capability == "state":
         # one entity: an area's worth of states would answer with the first and drop the rest
         return _answer_state(hass, states) if len(states) == 1 else None
-    sensitive = any(_is_sensitive(capability, s) for s in states)
+    # here, not at the top: sensitive_words takes its cover classes and `fold` from this module
+    from .sensitive_words import reaches_sensitive  # noqa: PLC0415
+
+    sensitive = any(
+        _is_sensitive(capability, s) or reaches_sensitive(hass, s) for s in states
+    )
     if sensitive and not allow_sensitive:
         LOGGER.debug(
             "Structured %s on %s refused: sensitive actions are off",

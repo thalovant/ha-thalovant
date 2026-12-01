@@ -106,7 +106,7 @@ link's session with a trace config that rejects redirects, as `self_hosted.async
 **Let the household mark entities as sensitive.** Problem: a relay that opens a garage door is a `switch`, and a
 script can do anything; `_is_sensitive()` in [`actions.py`](custom_components/thalovant/actions.py) cannot recognise
 either, so both are carried out with the sensitive option off when exposed to Assist and named exactly
-([`test_known_limit_a_relay_or_a_script_named_exactly_is_carried_out`](tests/test_action_bounds.py)). Proposed: an
+([`test_known_limit_a_relay_with_a_name_of_its_own_is_carried_out`](tests/test_action_bounds.py)). Proposed: an
 option holding a list of entities (an entity selector, several) that are treated as sensitive whatever their domain:
 refused with the option off, one at a time with it on. Impact: about 40 lines in `actions.py`, `config_flow.py` and the
 strings, five tests; closes the last two cases of the recheck's proof of concept. A product decision (one more option

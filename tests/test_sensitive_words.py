@@ -11,7 +11,7 @@ from custom_components.thalovant.sensitive_words import refused_words
 from homeassistant.components import conversation
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import entity_registry as er, intent
+from homeassistant.helpers import area_registry as ar, entity_registry as er, intent
 from homeassistant.setup import async_setup_component
 
 from .conftest import FakeHubConnection
@@ -285,3 +285,153 @@ async def test_an_alias_that_is_not_said_does_not_refuse(hass: HomeAssistant) ->
 async def test_a_compound_word_ends_in_the_noun(hass: HomeAssistant, text: str) -> None:
     await _house(hass)
     assert refused_words(hass, text) == "noun"
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Garage door", "Gate opener", "Porte de garage", "Front door", "Garagentor"],
+)
+async def test_a_relay_named_as_an_opener_is_a_door(
+    hass: HomeAssistant, name: str
+) -> None:
+    assert await async_setup_component(hass, "homeassistant", {})
+    hass.states.async_set("switch.relay", "off", {"friendly_name": name})
+    async_expose_entity(hass, "conversation", "switch.relay", True)
+    assert refused_words(hass, f"turn on the {name}") == "name"
+
+
+@pytest.mark.parametrize(
+    "name", ["Garage light", "Door chime", "Garage freezer", "Entry fan", "Coffee"]
+)
+async def test_a_switch_beside_a_door_is_not_a_door(
+    hass: HomeAssistant, name: str
+) -> None:
+    assert await async_setup_component(hass, "homeassistant", {})
+    hass.states.async_set("switch.other", "off", {"friendly_name": name})
+    async_expose_entity(hass, "conversation", "switch.other", True)
+    assert refused_words(hass, f"turn on the {name}") is None
+
+
+async def _runnables(hass: HomeAssistant, lock_area: str | None = None) -> None:
+    """Scripts, scenes, a group and an automation; none of their targets is exposed."""
+    assert await async_setup_component(hass, "homeassistant", {})
+    registry = er.async_get(hass)
+    lock = registry.async_get_or_create("lock", "test", "1", suggested_object_id="side")
+    if lock_area:
+        area = ar.async_get(hass).async_get_or_create(lock_area)
+        registry.async_update_entity(lock.entity_id, area_id=area.id)
+    hass.states.async_set(lock.entity_id, "locked", {"friendly_name": "Side"})
+    hass.states.async_set("light.hall", "off", {"friendly_name": "Hall light"})
+
+    def unlock(target: dict) -> dict:
+        return {"action": "lock.unlock", "target": target}
+
+    light_on = {"action": "light.turn_on", "target": {"entity_id": "light.hall"}}
+    assert await async_setup_component(
+        hass,
+        "script",
+        {
+            "script": {
+                "leaving": {
+                    "alias": "Leaving",
+                    "sequence": [unlock({"entity_id": lock.entity_id})],
+                },
+                "outer": {
+                    "alias": "Outer",
+                    "sequence": [
+                        {
+                            "action": "script.turn_on",
+                            "target": {"entity_id": "script.leaving"},
+                        }
+                    ],
+                },
+                "by_area": {
+                    "alias": "By area",
+                    "sequence": [unlock({"area_id": "porch"})],
+                },
+                "reading": {"alias": "Reading", "sequence": [light_on]},
+            }
+        },
+    )
+    assert await async_setup_component(
+        hass,
+        "scene",
+        {
+            "scene": [
+                {"name": "Arrival", "entities": {lock.entity_id: "unlocked"}},
+                {"name": "Evening", "entities": {"light.hall": "on"}},
+            ]
+        },
+    )
+    assert await async_setup_component(
+        hass,
+        "automation",
+        {
+            "automation": {
+                "id": "night",
+                "alias": "Night watch",
+                "triggers": [],
+                "actions": [unlock({"entity_id": lock.entity_id})],
+            }
+        },
+    )
+    await hass.async_block_till_done()
+    hass.states.async_set(
+        "group.everything",
+        "off",
+        {"friendly_name": "Everything", "entity_id": [lock.entity_id, "light.hall"]},
+    )
+    for entity_id in (
+        "script.leaving",
+        "script.outer",
+        "script.by_area",
+        "script.reading",
+        "scene.arrival",
+        "scene.evening",
+        "automation.night_watch",
+        "group.everything",
+        "light.hall",
+    ):
+        assert hass.states.get(entity_id) is not None, entity_id
+        async_expose_entity(hass, "conversation", entity_id, True)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "run Leaving",
+        "activate Outer",
+        "lance Leaving",
+        "activate Arrival",
+        "turn off Night watch",
+        "turn off everything",
+        "run By area",
+    ],
+)
+async def test_what_acts_on_a_lock_is_refused_by_name(
+    hass: HomeAssistant, text: str
+) -> None:
+    await _runnables(hass, lock_area="porch")
+    assert refused_words(hass, text) == "name"
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["run Reading", "activate Evening", "turn on the hall light", "open the door"],
+)
+async def test_what_leaves_locks_alone_still_runs(
+    hass: HomeAssistant, text: str
+) -> None:
+    await _runnables(hass)
+    assert refused_words(hass, text) is None
+
+
+async def test_a_member_that_does_not_exist_is_passed_over(
+    hass: HomeAssistant,
+) -> None:
+    assert await async_setup_component(hass, "homeassistant", {})
+    hass.states.async_set(
+        "group.gone", "off", {"friendly_name": "Gone", "entity_id": ["lock.nowhere"]}
+    )
+    async_expose_entity(hass, "conversation", "group.gone", True)
+    assert refused_words(hass, "turn on gone") is None

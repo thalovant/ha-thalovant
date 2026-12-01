@@ -1,5 +1,10 @@
 # Maintenance report
 
+## 2026-12-01 - what stands for a door is guarded (`fix/sensitive-words-gaps`, 0.5.1)
+
+- Scenes, scripts, automations, groups and opener-named switches are sensitive on the plain-words and structured paths. Found by a review of the customer documentation: the released 0.4.0 has no guard, and `v0.5.0` was never published as a release.
+- AI model: Claude Sonnet 5.5 in Claude Code. Checks: `pytest` and `ruff`. Nothing tagged or released; no human review yet.
+
 ## 2026-11-15 - Security review: open items recorded (`docs/security-review-open-items`)
 
 `AUDIT.md`, `SUGGESTIONS.md` only. No code.

@@ -24,6 +24,7 @@ from custom_components.thalovant.actions import (
     resolve,
 )
 from custom_components.thalovant.music import async_execute_action
+from custom_components.thalovant.sensitive_words import reaches_sensitive
 from homeassistant.components.cover import CoverDeviceClass
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -357,38 +358,46 @@ async def test_with_sensitive_on_several_at_once_and_a_disarm_without_the_code_a
     assert _changed(home["calls"]) == set()
 
 
-async def test_known_limit_a_relay_or_a_script_named_exactly_is_carried_out(
+async def test_an_opener_relay_or_a_script_that_opens_is_sensitive(
     hass: HomeAssistant,
 ) -> None:
-    """What cannot be classified: a relay is a switch like any other, a script runs anything.
-
-    Named exactly and exposed to Assist, both are carried out with sensitive actions off (as
-    Assist itself would). What protects them: a room or floor no longer sweeps them up, and an
-    entity that is not exposed to Assist is never reached.
-    """
+    """A relay named as an opener, and a script that opens one, are refused like the door itself."""
     home = await _house(hass)
-    for action, service in (
-        (
-            {"capability": "power_on", "target": {"name": "garage opener"}},
-            ("switch", "turn_on"),
-        ),
-        (
-            {"capability": "activate", "target": {"name": "open up"}},
-            ("script", "turn_on"),
-        ),
-    ):
-        result = await async_execute(hass, {"v": 1, **action}, device_id=None)
-        assert result is not None and result.response_type == "action_done"
-        assert len(home["calls"][service]) == 1
-    for entity_id in ("switch.garage_opener", "script.open_garage"):
-        async_expose_entity(hass, "conversation", entity_id, False)
+    hass.states.async_set("cover.big", "closed", {"device_class": "garage"})
+    hass.states.async_set(
+        "group.way_in", "off", {"friendly_name": "Way in", "entity_id": ["cover.big"]}
+    )
+    async_expose_entity(hass, "conversation", "group.way_in", True)
     for action in (
         {"capability": "power_on", "target": {"name": "garage opener"}},
-        {"capability": "activate", "target": {"name": "open up"}},
+        {"capability": "toggle", "target": {"name": "garage opener"}},
     ):
-        assert await async_execute(hass, {"v": 1, **action}, device_id=None) is None
+        result = await async_execute(hass, {"v": 1, **action}, device_id=None)
+        assert result is not None and result.speech_key == "action_sensitive_off"
+    assert not home["calls"][("switch", "turn_on")]
+    group = hass.states.get("group.way_in")
+    assert reaches_sensitive(hass, group)
+
+
+async def test_known_limit_a_relay_with_a_name_of_its_own_is_carried_out(
+    hass: HomeAssistant,
+) -> None:
+    """What cannot be classified: a relay is a switch like any other, whatever it is wired to.
+
+    Named exactly and exposed to Assist, it is carried out with sensitive actions off (as Assist
+    itself would). What protects it: a room or floor no longer sweeps it up, and an entity that
+    is not exposed to Assist is never reached.
+    """
+    home = await _house(hass)
+    hass.states.async_set("switch.big_one", "off", {"friendly_name": "Big One"})
+    async_expose_entity(hass, "conversation", "switch.big_one", True)
+    action = {"v": 1, "capability": "power_on", "target": {"name": "big one"}}
+    result = await async_execute(hass, action, device_id=None)
+    assert result is not None and result.response_type == "action_done"
     assert len(home["calls"][("switch", "turn_on")]) == 1
-    assert len(home["calls"][("script", "turn_on")]) == 1
+    async_expose_entity(hass, "conversation", "switch.big_one", False)
+    assert await async_execute(hass, action, device_id=None) is None
+    assert len(home["calls"][("switch", "turn_on")]) == 1
 
 
 # -- H3: the closed lists come first, and "all" is not a target -----------------------------------

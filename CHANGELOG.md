@@ -7,6 +7,18 @@ The first entry below is always that version
 Entries before 0.5.0 are summaries of [MAINTENANCE_REPORT.md](MAINTENANCE_REPORT.md)
 and of the git history; details and verification are there.
 
+## 0.5.1
+
+Everything under 0.5.0 below, which was tagged but never published as a release, plus:
+
+### Changed
+
+- A scene, script, automation or group that reaches a lock, alarm, siren, valve, non-window cover or sensitive switch, directly or through a device, area, floor or label, is refused with `structured_sensitive` off, as a plain sentence naming it and as a structured action. It counts whether or not the lock itself is exposed.
+- A switch, input boolean or button whose whole name says it is an opener ("Garage door", "Gate opener", "Porte de garage") counts as the door. "Garage light" does not.
+- The option's help text says it covers plain sentences too.
+
+Not recognised: a relay with a name of its own, and a script that reaches its target through a template or by calling another script as an action.
+
 ## 0.5.0 (tag `v0.5.0`, 2026-11-15)
 
 Structured actions and music through the Home Assistant link, and the fixes of the

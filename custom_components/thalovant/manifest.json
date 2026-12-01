@@ -1,7 +1,7 @@
 {
   "domain": "thalovant",
   "name": "Thalovant",
-  "after_dependencies": ["media_player", "tts"],
+  "after_dependencies": ["automation", "media_player", "scene", "script", "tts"],
   "codeowners": ["@goldyfruit"],
   "config_flow": true,
   "dependencies": ["conversation"],
@@ -11,5 +11,5 @@
   "issue_tracker": "https://github.com/thalovant/ha-thalovant/issues",
   "loggers": ["thalovant"],
   "requirements": ["thalovant>=0.13.0"],
-  "version": "0.5.0"
+  "version": "0.5.1"
 }
