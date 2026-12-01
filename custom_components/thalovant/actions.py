@@ -804,7 +804,8 @@ async def async_execute(
 
     sensitive = any(_is_sensitive(capability, s) for s in states)
     if not sensitive and not allow_sensitive:
-        sensitive = any(reaches_sensitive(hass, s) for s in states)
+        closing = capability == "power_off"
+        sensitive = any(reaches_sensitive(hass, s, closing=closing) for s in states)
     if sensitive and not allow_sensitive:
         LOGGER.debug(
             "Structured %s on %s refused: sensitive actions are off",

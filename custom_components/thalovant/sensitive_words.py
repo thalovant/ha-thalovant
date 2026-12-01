@@ -240,15 +240,17 @@ def _stands_for_others(state: State) -> bool:
     return state.domain in ("script", "automation") or bool(members(state))
 
 
-def reaches_sensitive(hass: HomeAssistant, state: State) -> bool:
+def reaches_sensitive(
+    hass: HomeAssistant, state: State, *, closing: bool = False
+) -> bool:
     """Whether a structured request for this entity would reach a door the target rule does not see.
 
-    A cover (a group of blinds included) is judged by that rule alone.
+    Closing a cover is judged by that rule alone; opening a cover group also looks at its members.
     """
     if _is_opener(state):
         return True
     return (
-        state.domain != "cover"
+        not (closing and state.domain == "cover")
         and _stands_for_others(state)
         and reaches(hass, state, _is_door)
     )

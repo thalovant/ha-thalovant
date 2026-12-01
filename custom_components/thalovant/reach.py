@@ -67,6 +67,9 @@ def _expand(hass: HomeAssistant, targets: Mapping[str, list[str]]) -> set[str]:
 
 def _called(hass: HomeAssistant, step: Mapping[str, Any]) -> set[str]:
     """What one step acts on."""
+    # a condition or a trigger inside a sequence only reads, though it can look like a device action
+    if {"condition", "trigger", "platform"} & step.keys():
+        return set()
     found: set[str] = set()
     registry = er.async_get(hass)
     if isinstance(scene := step.get("scene"), str):
@@ -81,7 +84,8 @@ def _called(hass: HomeAssistant, step: Mapping[str, Any]) -> set[str]:
         return found
     domain, name = service.split(".", 1)
     if domain == "script" and name not in ("turn_on", "turn_off", "toggle", "reload"):
-        found.add(service)  # a script called as an action
+        # a script called as an action: the service keeps the script's key when its entity is renamed
+        found.add(registry.async_get_entity_id("script", "script", name) or service)
     sources = [step, step.get("target"), step.get("data"), step.get("data_template")]
     targets: dict[str, list[str]] = {}
     for source in sources:
@@ -96,13 +100,25 @@ def _called(hass: HomeAssistant, step: Mapping[str, Any]) -> set[str]:
     if "all" in named:
         named = [state.entity_id for state in hass.states.async_all(domain)]
     reached = {er.async_resolve_entity_id(registry, item) or item for item in named}
-    if targets:
-        reached |= _expand(hass, targets)
     if domain not in _ANY_DOMAIN:
         reached = {
             item
             for item in reached
             if item.split(".", 1)[0] in {domain} | FOLLOWED_DOMAINS
+        }
+    if targets:
+        # what an area holds counts only if the service can act on it: "lights off" does not run the scripts
+        # filed in the room, and only homeassistant.* acts on everything
+        expanded = _expand(hass, targets)
+        if domain != "homeassistant":
+            expanded = {item for item in expanded if item.split(".", 1)[0] == domain}
+        reached |= expanded
+    if name == "turn_off":
+        # turning a script or an automation off does not run it
+        reached = {
+            item
+            for item in reached
+            if item.split(".", 1)[0] not in ("script", "automation")
         }
     return found | reached
 

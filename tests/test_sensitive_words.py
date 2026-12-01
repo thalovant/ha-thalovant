@@ -8,7 +8,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.thalovant.const import CONF_STRUCTURED_SENSITIVE
 from custom_components.thalovant.reach import _called
-from custom_components.thalovant.sensitive_words import refused_words
+from custom_components.thalovant.sensitive_words import reaches_sensitive, refused_words
 from homeassistant.components import conversation
 from homeassistant.components.homeassistant.exposed_entities import async_expose_entity
 from homeassistant.core import HomeAssistant
@@ -589,3 +589,59 @@ async def test_a_scene_is_refused_by_its_name_as_said_only(
     async_expose_entity(hass, "conversation", "group.zha", True)
     assert refused_words(hass, "good evening") == "name"
     assert refused_words(hass, "good work, turn on the hall light this evening") is None
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        {"action": "light.turn_off", "target": {"area_id": "hallway"}},
+        {"action": "scene.turn_on", "target": {"area_id": "hallway"}},
+        {"action": "homeassistant.turn_off", "target": {"entity_id": "script.inner"}},
+        {
+            "condition": "device",
+            "device_id": "d",
+            "domain": "lock",
+            "type": "is_locked",
+            "entity_id": "lock.side",
+        },
+        {
+            "trigger": "device",
+            "device_id": "d",
+            "domain": "lock",
+            "type": "unlocked",
+            "entity_id": "lock.side",
+        },
+    ],
+)
+async def test_a_step_that_cannot_open_anything_reaches_no_lock(
+    hass: HomeAssistant, step: dict
+) -> None:
+    await _steps_house(hass, [{"delay": 0}])
+    area = ar.async_get(hass).async_get_area_by_name("hallway")
+    registry = er.async_get(hass)
+    registry.async_update_entity("script.inner", area_id=area.id)
+    assert not _called(hass, step) & {"lock.side", "script.inner"}
+
+
+async def test_a_renamed_script_called_as_an_action_is_followed(
+    hass: HomeAssistant,
+) -> None:
+    await _steps_house(hass, [{"delay": 0}])
+    er.async_get(hass).async_update_entity(
+        "script.inner", new_entity_id="script.front_entry"
+    )
+    await hass.async_block_till_done()
+    assert "script.front_entry" in _called(hass, {"action": "script.inner"})
+
+
+async def test_opening_a_blind_group_that_holds_a_garage_is_sensitive(
+    hass: HomeAssistant,
+) -> None:
+    assert await async_setup_component(hass, "homeassistant", {})
+    hass.states.async_set("cover.garage", "closed", {"device_class": "garage"})
+    hass.states.async_set(
+        "cover.all", "closed", {"device_class": "blind", "entity_id": ["cover.garage"]}
+    )
+    group = hass.states.get("cover.all")
+    assert reaches_sensitive(hass, group)
+    assert not reaches_sensitive(hass, group, closing=True)
