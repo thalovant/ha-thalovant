@@ -1,5 +1,8 @@
 # Matches Home Assistant 2026.10.4, the release the integration is tested against.
 pytest-homeassistant-custom-component==0.13.375
+# This harness patches habluetooth.util.recover_adapter, removed in 10.
+# Revisit this test-only bound with the next Home Assistant harness update.
+habluetooth>=9.0.0,<10
 
 # Requirements of the conversation integration this one depends on; the test
 # harness does not install integration requirements.
