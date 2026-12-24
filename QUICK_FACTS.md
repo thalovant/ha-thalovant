@@ -3,7 +3,7 @@
 | Fact | Value |
 | --- | --- |
 | Project | `ha-thalovant` |
-| Home Assistant integration domain and version | `thalovant`, `0.5.1` (`custom_components/thalovant/manifest.json`) |
+| Home Assistant integration domain and version | `thalovant`, `0.5.2` (`custom_components/thalovant/manifest.json`) |
 | SDK requirement | `thalovant>=0.14.8` (released on PyPI; Intercom arrived in 0.12.0; `manifest.json`, enforced by `tests/test_api_sdk.py::test_installed_sdk_is_the_manifest_pin`) |
 | Config entry points | `ThalovantConfigFlow.async_step_user()`, `async_step_self_hosted()`, `async_step_reauth()` |
 | Sign-in methods | Link account (default): `AbstractOAuth2FlowHandler` steps `auth` and `creation` with `ThalovantOAuth2Implementation`; Link with a code instead: `async_step_login()` (device login) |
