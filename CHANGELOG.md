@@ -7,6 +7,11 @@ The first entry below is always that version
 Entries before 0.5.0 are summaries of [MAINTENANCE_REPORT.md](MAINTENANCE_REPORT.md)
 and of the git history; details and verification are there.
 
+## 0.5.2
+
+The integration now requires Thalovant Python SDK 0.14.8 or later. Existing connections
+and Home Assistant time limits stay in place. No re-pairing is needed.
+
 ## 0.5.1
 
 Everything under 0.5.0 below, which was tagged but never published as a release, plus what was merged after that tag:

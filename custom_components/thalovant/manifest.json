@@ -10,6 +10,6 @@
   "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/thalovant/ha-thalovant/issues",
   "loggers": ["thalovant"],
-  "requirements": ["thalovant>=0.13.0"],
-  "version": "0.5.1"
+  "requirements": ["thalovant>=0.14.8"],
+  "version": "0.5.2"
 }
