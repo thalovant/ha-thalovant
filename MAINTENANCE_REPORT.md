@@ -4,6 +4,7 @@
 
 - `.github/dependabot.yml` ignores habluetooth 10 and later. #52 raised it to 10.0.1 and all 1162 tests failed to start: the newest test harness (pytest-homeassistant-custom-component 0.13.375) patches `habluetooth.util.recover_adapter`, which 10 removed. `requirements_test.txt` already said so. The bound is for the tests only.
 - To undo: when a newer harness works with habluetooth 10, remove the `ignore` entry and the bound together.
+- `tests/test_self_hosted_transport.py`: the in-memory link now answers `settle()`. The manifest takes the newest SDK, and from 0.14.9 a send waits until the hub has confirmed the session; the test's link never did, so `main` would have failed on its next run. The integration itself is unchanged: the SDK's real link prepares this in `connect()`.
 
 ### Transparency Report
 
