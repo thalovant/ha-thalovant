@@ -7,6 +7,11 @@ updates:
     allow:
       - dependency-name: "*"
         update-types: [version-update:semver-minor, version-update:semver-patch]
+    # pytest-homeassistant-custom-component 0.13.375 patches a function that habluetooth 10
+    # removed: every test fails to start (#52). Remove with the bound in requirements_test.txt.
+    ignore:
+      - dependency-name: habluetooth
+        versions: [">=10"]
     groups:
       python-routine-updates: {applies-to: version-updates, patterns: ["*"], update-types: [minor, patch]}
       python-security-updates: {applies-to: security-updates, patterns: ["*"]}

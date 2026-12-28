@@ -1,5 +1,16 @@
 # Maintenance report
 
+## 2026-12-28 - Dependabot leaves habluetooth below 10 (`ci/hold-habluetooth`)
+
+- `.github/dependabot.yml` ignores habluetooth 10 and later. #52 raised it to 10.0.1 and all 1162 tests failed to start: the newest test harness (pytest-homeassistant-custom-component 0.13.375) patches `habluetooth.util.recover_adapter`, which 10 removed. `requirements_test.txt` already said so. The bound is for the tests only.
+- To undo: when a newer harness works with habluetooth 10, remove the `ignore` entry and the bound together.
+
+### Transparency Report
+
+- **AI Model**: Claude Opus 5.6 (`claude-opus-5-6`) in Claude Code.
+- **Actions Taken**: Read the failed run, checked the newest harness on PyPI, wrote the change.
+- **Oversight**: CI. No human has reviewed these commits.
+
 ## 2026-12-01 - what stands for a door is guarded (`fix/sensitive-words-gaps`, 0.5.1)
 
 - Scenes, scripts, automations and groups that act on a door (`reach.py`: action steps and members only) and opener-named switches are refused on the plain-words and structured paths with the option off. A first version also read triggers and conditions and was rejected by review for refusing ordinary requests. Found by a review of the customer documentation: the released 0.4.0 has no guard, and `v0.5.0` was never published as a release.
