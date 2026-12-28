@@ -55,6 +55,15 @@ class InMemoryWSS(AsyncHiveMindWSSTransport):
     def is_connected(self) -> bool:
         return self._carrier is not None
 
+    async def settle(self, verdict: Any = None) -> None:
+        """Count the link as confirmed while it is up: there is no handshake here.
+
+        From SDK 0.14.9 a send waits for the hub to confirm the session, which
+        the real ``connect()`` prepares and this one replaces.
+        """
+        if not self.is_connected():
+            raise ConnectionError("The test link is down")
+
     async def disconnect(self) -> None:
         self._carrier = None
         self.stopped.set()
